@@ -1,0 +1,65 @@
+# Tiny Tapeout project information
+project:
+  title:        "PT-360: Pan-Tompkins heartbeat detector"      # Project title
+  author:       "Anuj Gite"      # Your name
+  discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
+  description:  "Fixed-point Pan-Tompkins QRS detector: 360 Hz ECG in; heartbeats, RR interval and heart rate out"      # One line description of what your project does
+  language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
+  clock_hz:     10000000       # Clock frequency in Hz (or 0 if not applicable)
+
+  # How many tiles your design occupies? A single tile is about 167x108 uM.
+  tiles: "2x2"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2 or 8x2
+
+  # Your top module name must start with "tt_um_". Make it unique by including your github username:
+  top_module:  "tt_um_anujgite10_10_pt360"
+
+  # List your project's source files here.
+  # Source files must be in ./src and you must list each source file separately, one per line.
+  # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
+  source_files:
+    - "project.v"
+    - "pt360_input.v"
+    - "pt360_seq.v"
+    - "pt360_lowpass.v"
+    - "pt360_highpass.v"
+    - "pt360_square.v"
+    - "pt360_mwi.v"
+    - "pt360_detect.v"
+    - "pt360_rr.v"
+    - "pt360_clkgate.v"
+
+# The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
+# This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
+pinout:
+  # Inputs
+  ui[0]: "SAMPLE[0]"
+  ui[1]: "SAMPLE[1]"
+  ui[2]: "SAMPLE[2]"
+  ui[3]: "SAMPLE[3]"
+  ui[4]: "SAMPLE[4]"
+  ui[5]: "SAMPLE[5]"
+  ui[6]: "SAMPLE[6]"
+  ui[7]: "SAMPLE[7]"
+
+  # Outputs
+  uo[0]: "DATA[0]"
+  uo[1]: "DATA[1]"
+  uo[2]: "DATA[2]"
+  uo[3]: "DATA[3]"
+  uo[4]: "DATA[4]"
+  uo[5]: "DATA[5]"
+  uo[6]: "DATA[6]"
+  uo[7]: "DATA[7]"
+
+  # Bidirectional pins
+  uio[0]: "SAMPLE[8]"
+  uio[1]: "SAMPLE[9]"
+  uio[2]: "SAMPLE[10]"
+  uio[3]: "STROBE"
+  uio[4]: "SEL[0]"
+  uio[5]: "SEL[1]"
+  uio[6]: "SEL[2]"
+  uio[7]: "BEAT"
+
+# Do not change!
+yaml_version: 6

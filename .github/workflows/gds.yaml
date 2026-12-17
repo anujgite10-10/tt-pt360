@@ -1,0 +1,108 @@
+name: gds
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  gds:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write   # to save the chip render into docs/images
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Build GDS
+        uses: TinyTapeout/tt-gds-action@ttsky27a
+        with:
+          pdk: sky130A
+
+      # Keep the README's chip picture in step with the latest layout
+      - name: Save chip render to docs/images
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          if [ ! -f gds_render.png ]; then echo "no gds_render.png"; exit 0; fi
+          mkdir -p docs/images
+          cp gds_render.png docs/images/gds_render.png
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images/gds_render.png
+          if git diff --cached --quiet; then echo "render unchanged"; exit 0; fi
+          git commit -m "Update chip render [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      # The routed design behind the README's figures: final DEF, netlist, SPEF, SDC, metrics and
+      # the post-route timing and power reports, on their own branch so main stays small
+      # (layout-data for main, layout-data-<branch> for any other branch)
+      - name: Publish layout data
+        shell: bash
+        run: |
+          BRANCH=layout-data
+          [ "$GITHUB_REF_NAME" = "main" ] || BRANCH="layout-data-${GITHUB_REF_NAME//\//-}"
+          OUT=$(mktemp -d)
+          F=runs/wokwi/final
+          cp $F/def/*.def "$OUT/" 2>/dev/null || true
+          cp $F/nl/*.nl.v "$OUT/" 2>/dev/null || true
+          cp $F/pnl/*.pnl.v "$OUT/" 2>/dev/null || true
+          mkdir -p "$OUT/spef" "$OUT/sdc"
+          cp -r $F/spef/* "$OUT/spef/" 2>/dev/null || true
+          cp $F/sdc/*.sdc "$OUT/sdc/" 2>/dev/null || true
+          find "$OUT" -name '*.def' -o -name '*.v' -o -name '*.spef' | xargs -r gzip -9
+          cp $F/metrics.csv $F/metrics.json "$OUT/" 2>/dev/null || true
+          for d in runs/wokwi/*-openroad-stapostpnr; do
+            [ -d "$d" ] || continue
+            mkdir -p "$OUT/sta"
+            cp "$d/summary.rpt" "$OUT/sta/" 2>/dev/null || true
+            for c in "$d"/*/; do
+              cn=$(basename "$c")
+              [ -f "$c/power.rpt" ] && cp "$c/power.rpt" "$OUT/sta/power_$cn.rpt"
+              case "$cn" in
+                nom_tt_025C_1v80|nom_ss_100C_1v60|max_ss_100C_1v60)
+                  mkdir -p "$OUT/sta/$cn"
+                  cp "$c"*.rpt "$OUT/sta/$cn/" 2>/dev/null || true
+                  gzip -9 "$OUT/sta/$cn"/*.rpt 2>/dev/null || true ;;
+              esac
+            done
+          done
+          cd "$OUT"
+          git init -q -b layout-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Layout data for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH"
+
+  precheck:
+    needs: gds
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Run Tiny Tapeout Precheck
+        uses: TinyTapeout/tt-gds-action/precheck@ttsky27a
+
+  gl_test:
+    needs: gds
+    runs-on: ubuntu-26.04
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: GL test
+        uses: TinyTapeout/tt-gds-action/gl_test@ttsky27a
+
+  # The 3D viewer on GitHub Pages shows main only; experiment branches skip it
+  viewer:
+    needs: gds
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write      # to deploy to Pages
+      id-token: write   # to verify the deployment originates from an appropriate source
+    steps:
+      - uses: TinyTapeout/tt-gds-action/viewer@ttsky27a
