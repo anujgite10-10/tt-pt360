@@ -1,5 +1,6 @@
 /*
- * PT-360 sequencer: one 120 Hz step as 74 clocks, gate enables, line clearing
+ * PT-360 sequencer: one 120 Hz step as 74 clocks, gate enables, line clearing,
+ * and the step's control decodes, registered
  * Copyright (c) 2026 Anuj Gite
  * SPDX-License-Identifier: MIT
  *
@@ -122,60 +123,64 @@ module pt360_seq (
     end
   end
 
-  // shift-add groups of six steps: LOW, HIGH (24..35) and LOW, HIGH, MISSED (46..63)
-  reg       kact;
-  reg [1:0] ksel;
-  reg [6:0] kbase;
-  always @(*) begin
-    kact  = 1'b1;
-    ksel  = 2'd0;
-    kbase = S_KA;
-    if (st >= S_KA && st <= S_KA + 7'd5) begin
-      ksel = 2'd0; kbase = S_KA;
-    end else if (st >= S_KA + 7'd6 && st <= S_KA + 7'd11) begin
-      ksel = 2'd1; kbase = S_KA + 7'd6;
-    end else if (st >= S_KB && st <= S_KB + 7'd5) begin
-      ksel = 2'd0; kbase = S_KB;
-    end else if (st >= S_KB + 7'd6 && st <= S_KB + 7'd11) begin
-      ksel = 2'd1; kbase = S_KB + 7'd6;
-    end else if (st >= S_KB + 7'd12 && st <= S_KB + 7'd17) begin
-      ksel = 2'd2; kbase = S_KB + 7'd12;
-    end else begin
-      kact = 1'b0;
-    end
-  end
-  wire [6:0] kn7 = st - kbase;
-  wire [2:0] kn  = kn7[2:0];
+  // Control decodes, from flip-flops: each clock they load the decode of the next state,
+  // so every output equals the decode of st in the same clock, with no decoder in front
+  // of the wide datapath muxes they select.
+  localparam NCTL = 38;
 
-  assign c_start = (st == S_C);
-  assign c_y     = (st == S_Y);
-  assign c_b     = (st == S_B);
-  assign c_abs   = (st == S_ABS);
-  assign c_mul   = (st >= S_M0) & (st <= S_M8);
-  assign c_mul0  = (st == S_M0);
-  assign mul_bit = 4'd14 - st[3:0];
-  assign c_q     = (st == S_Q);
-  assign c_pk    = (st == S_PK);
-  assign c_th    = (st == S_TH);
-  assign c_dec   = (st == S_DEC);
-  assign c_upd   = (st == S_UPD);
-  assign c_sbt   = (st == S_SBT);
-  assign c_sbu   = (st == S_SBU);
-  assign c_rr0   = (st == S_RR0);
-  assign c_rr1   = (st == S_RR1);
-  assign c_k     = kact;
-  assign c_k0    = kact & (kn == 3'd0);
-  assign c_kw    = kact & (kn == 3'd5);
-  assign k_sel   = ksel;
-  assign k_bit   = 3'd5 - kn;
-  assign c_rc    = (st >= S_RC0) & (st <= S_RC7);
-  assign rc_idx  = st[2:0] - S_RC0[2:0];
-  assign c_rr3   = (st == S_RR3);
-  assign c_f2    = (st == S_F2);
-  assign c_dv    = (st == S_DV);
-  assign c_div   = (st >= S_D0) & (st <= S_D7);
-  assign div_bit = (st == S_D0 + 7'd2);      // low byte of 7200 is 0010_0000
-  assign c_lrn   = (st == S_LRN);
-  assign c_pt    = (st == S_PT);
+  function [NCTL-1:0] decode;
+    input [6:0] s;
+    reg       kact;
+    reg [1:0] ksel;
+    reg [6:0] kbase;
+    reg [6:0] kn7;
+    reg [2:0] kn;
+    begin
+      // shift-add groups of six steps: LOW, HIGH (24..35) and LOW, HIGH, MISSED (46..63)
+      kact  = 1'b1;
+      ksel  = 2'd0;
+      kbase = S_KA;
+      if (s >= S_KA && s <= S_KA + 7'd5) begin
+        ksel = 2'd0; kbase = S_KA;
+      end else if (s >= S_KA + 7'd6 && s <= S_KA + 7'd11) begin
+        ksel = 2'd1; kbase = S_KA + 7'd6;
+      end else if (s >= S_KB && s <= S_KB + 7'd5) begin
+        ksel = 2'd0; kbase = S_KB;
+      end else if (s >= S_KB + 7'd6 && s <= S_KB + 7'd11) begin
+        ksel = 2'd1; kbase = S_KB + 7'd6;
+      end else if (s >= S_KB + 7'd12 && s <= S_KB + 7'd17) begin
+        ksel = 2'd2; kbase = S_KB + 7'd12;
+      end else begin
+        kact = 1'b0;
+      end
+      kn7 = s - kbase;
+      kn  = kn7[2:0];
+      decode = {
+        (s == S_C), (s == S_Y), (s == S_B), (s == S_ABS),
+        (s >= S_M0) & (s <= S_M8), (s == S_M0), 4'd14 - s[3:0],
+        (s == S_Q), (s == S_PK), (s == S_TH), (s == S_DEC), (s == S_UPD), (s == S_SBT), (s == S_SBU),
+        (s == S_RR0), (s == S_RR1),
+        kact, kact & (kn == 3'd0), kact & (kn == 3'd5), ksel, 3'd5 - kn,
+        (s >= S_RC0) & (s <= S_RC7), s[2:0] - S_RC0[2:0],
+        (s == S_RR3), (s == S_F2), (s == S_DV), (s >= S_D0) & (s <= S_D7),
+        (s == S_D0 + 7'd2),                     // low byte of 7200 is 0010_0000
+        (s == S_LRN), (s == S_PT)
+      };
+    end
+  endfunction
+
+  reg [NCTL-1:0] ctl;
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) ctl <= decode(7'd0);
+    else        ctl <= decode(st_n);
+  end
+
+  assign {c_start, c_y, c_b, c_abs, c_mul, c_mul0, mul_bit,
+          c_q, c_pk, c_th, c_dec, c_upd, c_sbt, c_sbu,
+          c_rr0, c_rr1,
+          c_k, c_k0, c_kw, k_sel, k_bit,
+          c_rc, rc_idx,
+          c_rr3, c_f2, c_dv, c_div, div_bit,
+          c_lrn, c_pt} = ctl;
 
 endmodule
