@@ -23,15 +23,15 @@ jobs:
       - name: Install Python packages
         run: pip install wfdb numpy
 
-      # WFDB Software Package, for bxb and sumstats
+      # WFDB Software Package, for bxb and sumstats (its make installs; into a user folder)
       - name: Build WFDB
         run: |
           git clone --depth 1 https://github.com/bemoody/wfdb.git /tmp/wfdb
           cd /tmp/wfdb
-          ./configure --prefix=/usr/local
-          make -j4
-          sudo make install
-          sudo ldconfig
+          ./configure --prefix=$HOME/wfdb > $GITHUB_WORKSPACE/wfdb_build.log 2>&1
+          make install >> $GITHUB_WORKSPACE/wfdb_build.log 2>&1
+          echo "$HOME/wfdb/bin" >> $GITHUB_PATH
+          echo "LD_LIBRARY_PATH=$HOME/wfdb/lib:$HOME/wfdb/lib64" >> $GITHUB_ENV
 
       - name: Download the MIT-BIH Arrhythmia Database
         run: python -c "import wfdb; wfdb.dl_database('mitdb', 'mitdb')"
@@ -60,10 +60,16 @@ jobs:
           {
             echo "## Chip against the model"
             echo '```'
-            tail -n 1 chip.log 2>/dev/null
+            tail -n 1 chip.log 2>/dev/null || echo "not run"
             echo '```'
             echo "## bxb, all 48 records"
             echo '```'
-            cat sumstats.txt 2>/dev/null
+            cat sumstats.txt 2>/dev/null || echo "not run"
             echo '```'
+            if [ ! -f sumstats.txt ] && [ -f wfdb_build.log ]; then
+              echo "## WFDB build log"
+              echo '```'
+              tail -n 60 wfdb_build.log
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

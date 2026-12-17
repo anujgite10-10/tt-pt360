@@ -333,7 +333,7 @@ async def test11_lockout(dut):
     chip = await start(dut)
     sig, r = E.ecg([0.8] * 8 + [0.15, 0.65] + [0.8] * 4, r_mv=1.0)
     run = await Run(dut, chip).feed(sig)
-    near = lambda x: [b for b in run.beats() if abs(b[1] - x) <= 54]
+    near = lambda x: [b for b in run.beats() if abs(b[1] - x) <= 18]     # 50 ms
     check(len(near(r[8])) == 1, "the first R wave of the pair is a beat")
     check(len(near(r[9])) == 0, "the second, 150 ms later, is not")
     check(len(near(r[10])) == 1, "the next beat is detected")
