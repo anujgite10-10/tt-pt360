@@ -56,20 +56,13 @@ jobs:
 
       - name: Summary
         if: always()
+        shell: bash
         run: |
           {
-            echo "## Chip against the model"
-            echo '```'
-            tail -n 1 chip.log 2>/dev/null || echo "not run"
-            echo '```'
-            echo "## bxb, all 48 records"
-            echo '```'
-            cat sumstats.txt 2>/dev/null || echo "not run"
-            echo '```'
-            if [ ! -f sumstats.txt ] && [ -f wfdb_build.log ]; then
-              echo "## WFDB build log"
-              echo '```'
-              tail -n 60 wfdb_build.log
-              echo '```'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "chip: $(tail -n 1 chip.log 2>/dev/null || echo 'not run')"
+            if [ -f sumstats.txt ]; then cat sumstats.txt; else echo "bxb not run"; tail -n 40 wfdb_build.log 2>/dev/null; fi
+          } > summary.txt 2>&1
+          cat summary.txt >> "$GITHUB_STEP_SUMMARY"
+          msg=$(cat summary.txt)
+          msg="${msg//'%'/'%25'}"; msg="${msg//$'\r'/'%0D'}"; msg="${msg//$'\n'/'%0A'}"
+          echo "::notice title=mitdb::$msg"

@@ -21,25 +21,25 @@ jobs:
           pdk: sky130A
 
       # Keep the README's chip picture in step with the latest layout
-      # On failure, the end of the flow log and of the last step's logs, in the job summary
+      # On failure, the end of the flow log and of the last step's logs, as an annotation
       - name: Flow log on failure
         if: failure()
         shell: bash
         run: |
           {
-            echo '## Flow failure'
-            echo '```'
             echo "--- run folders"
             ls runs/wokwi 2>/dev/null | tail -25
             echo "--- flow.log"
-            tail -n 60 runs/wokwi/flow.log 2>/dev/null
+            tail -n 50 runs/wokwi/flow.log 2>/dev/null
             last=$(ls -d runs/wokwi/*/ 2>/dev/null | sort | tail -1)
             echo "--- $last"
-            for f in "$last"*.log; do [ -f "$f" ] && tail -n 40 "$f"; done
+            for f in "$last"*.log; do [ -f "$f" ] && tail -n 30 "$f"; done
             echo "--- tt_tool"
-            python ./tt/tt_tool.py --create-user-config 2>&1 | tail -20 || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            python ./tt/tt_tool.py --create-user-config 2>&1 | tail -15 || true
+          } > flowfail.txt 2>&1
+          msg=$(cat flowfail.txt)
+          msg="${msg//'%'/'%25'}"; msg="${msg//$'\r'/'%0D'}"; msg="${msg//$'\n'/'%0A'}"
+          echo "::error title=flow log::$msg"
 
       - name: Save chip render to docs/images
         if: github.ref == 'refs/heads/main'
