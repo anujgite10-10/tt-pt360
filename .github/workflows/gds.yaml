@@ -120,6 +120,7 @@ jobs:
             case "$n" in *detailedrouting|*detailedplacement) cp "$d"/*.def "$OUT/route/$n/" 2>/dev/null ;; esac
           done
           find "$OUT/route" -type f \( -name '*.def' -o -size +1M \) -exec gzip -9 {} \; 2>/dev/null
+          [ -f gds_render.png ] && cp gds_render.png "$OUT/"
           cd "$OUT"
           git init -q -b layout-data
           git config user.name "github-actions[bot]"
