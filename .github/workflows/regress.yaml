@@ -61,7 +61,13 @@ jobs:
           set +e
           {
             echo "chip: $(tail -n 1 chip.log 2>/dev/null || echo 'not run')"
-            if [ -f sumstats.txt ]; then cat sumstats.txt; else echo "bxb not run"; tail -n 40 wfdb_build.log 2>/dev/null; fi
+            if [ -f sumstats.txt ]; then
+              grep -E "^Gross|^Average|^Total" sumstats.txt
+              echo "record Q-Se Q-+P"
+              awk '$1 ~ /^[0-9][0-9][0-9]$/ {printf "%s %s %s\n", $1, $13, $14}' sumstats.txt
+            else
+              echo "bxb not run"; tail -n 40 wfdb_build.log 2>/dev/null
+            fi
           } > summary.txt 2>&1
           cat summary.txt >> "$GITHUB_STEP_SUMMARY"
           msg=$(cat summary.txt)

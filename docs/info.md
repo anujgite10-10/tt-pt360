@@ -34,7 +34,7 @@ a QRS are ignored. If no QRS is found within 166% of the average RR interval, th
 between the lower and upper thresholds is taken (search-back). The thresholds learn from the first
 2 s after reset and are halved while the rhythm is irregular.
 
-**Datapath.** A sequencer runs each 120 Hz step in 44 clocks: the filter stages, a 9-step
+**Datapath.** A sequencer runs each 120 Hz step in 74 clocks: the filter stages, a 9-step
 shift-add square, the peak finder, the decisions, the RR averages and a restoring divider for the
 heart rate. Every delay line (low-pass combs, high-pass, derivative, integrator, the two RR FIFOs)
 clocks through its own `sky130_fd_sc_hd__dlclkp` gate, so it sees one clock edge per step.
