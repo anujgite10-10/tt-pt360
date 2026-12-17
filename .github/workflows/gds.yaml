@@ -79,6 +79,10 @@ jobs:
           mkdir -p "$OUT/synth"
           cp runs/wokwi/*-yosys-synthesis/reports/* "$OUT/synth/" 2>/dev/null || true
           cp runs/wokwi/*-yosys-synthesis/*.nl.v "$OUT/synth/" 2>/dev/null && gzip -9 "$OUT"/synth/*.nl.v
+          cp runs/wokwi/resolved.json "$OUT/synth/" 2>/dev/null || true
+          for f in $(find "${PDK_ROOT:-/nonexistent}" "$HOME" -path '*sky130_fd_sc_hd*' -name '*.cells' 2>/dev/null | head -8); do
+            cp "$f" "$OUT/synth/$(basename "$(dirname "$f")")_$(basename "$f")"
+          done
           for d in runs/wokwi/*-openroad-stapostpnr; do
             [ -d "$d" ] || continue
             mkdir -p "$OUT/sta"
