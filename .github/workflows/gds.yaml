@@ -60,8 +60,10 @@ jobs:
       # the post-route timing and power reports, on their own branch so main stays small
       # (layout-data for main, layout-data-<branch> for any other branch)
       - name: Publish layout data
+        if: always()
         shell: bash
         run: |
+          set +e
           BRANCH=layout-data
           [ "$GITHUB_REF_NAME" = "main" ] || BRANCH="layout-data-${GITHUB_REF_NAME//\//-}"
           OUT=$(mktemp -d)
@@ -74,6 +76,9 @@ jobs:
           cp $F/sdc/*.sdc "$OUT/sdc/" 2>/dev/null || true
           find "$OUT" -name '*.def' -o -name '*.v' -o -name '*.spef' | xargs -r gzip -9
           cp $F/metrics.csv $F/metrics.json "$OUT/" 2>/dev/null || true
+          mkdir -p "$OUT/synth"
+          cp runs/wokwi/*-yosys-synthesis/reports/* "$OUT/synth/" 2>/dev/null || true
+          cp runs/wokwi/*-yosys-synthesis/*.nl.v "$OUT/synth/" 2>/dev/null && gzip -9 "$OUT"/synth/*.nl.v
           for d in runs/wokwi/*-openroad-stapostpnr; do
             [ -d "$d" ] || continue
             mkdir -p "$OUT/sta"
