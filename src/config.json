@@ -13,9 +13,8 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "//": "PT-360: the cells fill about 61% of the 3x2 core; 65% spreads them evenly (at 70%, detailed",
-  "//": "routing stalled at 107 violations)",
-  "PL_TARGET_DENSITY_PCT": 65,
+  "//": "PT-360: the synthesised cells fill 69% of the 3x2 core at global placement",
+  "PL_TARGET_DENSITY_PCT": 73,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
@@ -40,6 +39,11 @@
   "//": "Keep the slow delay cells (clkdlybuf4s*, dlymetal6s*) out of synthesis and place and route;",
   "//": "left in, the resizer uses them as fanout buffers. Hold fixing still has dlygate4sd*.",
   "EXTRA_EXCLUDED_CELLS": ["sky130_fd_sc_hd__clkdlybuf4s*", "sky130_fd_sc_hd__dlymetal6s*"],
+
+  "//": "PT-360: the default constraints with the hold clock uncertainty at 0.05 ns instead of 0.25 ns;",
+  "//": "see the header of pt360.sdc",
+  "PNR_SDC_FILE": "dir::pt360.sdc",
+  "SIGNOFF_SDC_FILE": "dir::pt360.sdc",
 
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
 
