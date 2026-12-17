@@ -27,15 +27,14 @@ jobs:
         shell: bash
         run: |
           {
-            echo "--- run folders"
-            ls runs/wokwi 2>/dev/null | tail -25
-            echo "--- flow.log"
-            tail -n 50 runs/wokwi/flow.log 2>/dev/null
             last=$(ls -d runs/wokwi/*/ 2>/dev/null | sort | tail -1)
-            echo "--- $last"
-            for f in "$last"*.log; do [ -f "$f" ] && tail -n 30 "$f"; done
+            echo "--- last step: $last"
+            for f in "$last"*.log; do [ -f "$f" ] && grep -E "ERROR|Error|GPL-|density|Utilization|utilization" "$f" | tail -n 12; done
+            echo "--- area"
+            grep -rhE "Chip area|Design area|utilization" runs/wokwi/*-yosys-synthesis/reports/stat.rpt runs/wokwi/*-openroad-floorplan/*.log 2>/dev/null | tail -n 8
+            grep -hE "Number of cells|Chip area" runs/wokwi/*-yosys-synthesis/*.log 2>/dev/null | tail -n 4
             echo "--- tt_tool"
-            python ./tt/tt_tool.py --create-user-config 2>&1 | tail -15 || true
+            python ./tt/tt_tool.py --create-user-config 2>&1 | tail -6 || true
           } > flowfail.txt 2>&1
           msg=$(cat flowfail.txt)
           msg="${msg//'%'/'%25'}"; msg="${msg//$'\r'/'%0D'}"; msg="${msg//$'\n'/'%0A'}"

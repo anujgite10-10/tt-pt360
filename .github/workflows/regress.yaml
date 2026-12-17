@@ -29,7 +29,7 @@ jobs:
           git clone --depth 1 https://github.com/bemoody/wfdb.git /tmp/wfdb
           cd /tmp/wfdb
           ./configure --prefix=$HOME/wfdb > $GITHUB_WORKSPACE/wfdb_build.log 2>&1
-          make install >> $GITHUB_WORKSPACE/wfdb_build.log 2>&1
+          make install CC="gcc -std=gnu17" >> $GITHUB_WORKSPACE/wfdb_build.log 2>&1
           echo "$HOME/wfdb/bin" >> $GITHUB_PATH
           echo "LD_LIBRARY_PATH=$HOME/wfdb/lib:$HOME/wfdb/lib64" >> $GITHUB_ENV
 
