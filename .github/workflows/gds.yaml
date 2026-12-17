@@ -34,6 +34,16 @@ jobs:
             echo "--- area"
             grep -rhE "Chip area|Design area|utilization" runs/wokwi/*-yosys-synthesis/reports/stat.rpt runs/wokwi/*-openroad-floorplan/*.log 2>/dev/null | tail -n 8
             grep -hE "Number of cells|Chip area" runs/wokwi/*-yosys-synthesis/*.log 2>/dev/null | tail -n 4
+            echo "--- global placement"
+            grep -hiE "utilization|target density|overflow" runs/wokwi/*-openroad-globalplacement/*.log 2>/dev/null | tail -n 5
+            echo "--- global routing"
+            grep -hiE "overflow|congestion|GRT-0(096|097|103|115|116)" runs/wokwi/*-openroad-globalrouting/*.log 2>/dev/null | tail -n 10
+            echo "--- detailed routing, last violation table"
+            f=$(ls runs/wokwi/*-openroad-detailedrouting/*.log 2>/dev/null | head -1)
+            if [ -n "$f" ]; then
+              n=$(grep -n "Number of violations" "$f" | tail -1 | cut -d: -f1)
+              [ -n "$n" ] && sed -n "${n},$((n+16))p" "$f"
+            fi
             echo "--- tt_tool"
             python ./tt/tt_tool.py --create-user-config 2>&1 | tail -6 || true
           } > flowfail.txt 2>&1
@@ -98,6 +108,18 @@ jobs:
               esac
             done
           done
+          # Placement and routing diagnostics, kept also when the flow stops at routing
+          for d in runs/wokwi/*-openroad-globalplacement runs/wokwi/*-openroad-detailedplacement \
+                   runs/wokwi/*-openroad-globalrouting runs/wokwi/*-openroad-detailedrouting runs/wokwi/*-checker-trdrc; do
+            [ -d "$d" ] || continue
+            n=$(basename "$d")
+            mkdir -p "$OUT/route/$n"
+            find "$d" -maxdepth 2 -type f \( -name '*.rpt' -o -name '*.drc' -o -name '*.xml' -o -name '*.json' -o -name '*.csv' \) \
+              -size -40M -exec cp {} "$OUT/route/$n/" \;
+            for lg in "$d"/*.log; do [ -f "$lg" ] && tail -n 600 "$lg" > "$OUT/route/$n/$(basename "$lg").tail"; done
+            case "$n" in *detailedrouting|*detailedplacement) cp "$d"/*.def "$OUT/route/$n/" 2>/dev/null ;; esac
+          done
+          find "$OUT/route" -type f \( -name '*.def' -o -size +1M \) -exec gzip -9 {} \; 2>/dev/null
           cd "$OUT"
           git init -q -b layout-data
           git config user.name "github-actions[bot]"
