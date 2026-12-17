@@ -69,21 +69,19 @@ module pt360_square (
   wire        qsat   = |absd[11:9];
   assign q = qsat ? 14'h3fff : acc[17:4];
 
-  always @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
-      acc  <= 18'd0;
-      absd <= 12'd0;
-      absb <= 11'd0;
-      sat  <= 1'b0;
-    end else begin
-      if (c_y) acc <= y;
-      if (c_mul) acc <= acc_ad;
-      if (c_abs) begin
-        absd <= dabs;
-        absb <= babs_c;
-      end
-      if ((c_b & ovf) | (c_q & qsat)) sat <= 1'b1;
+  // written before they are read in every step: no reset
+  always @(posedge clk) begin
+    if (c_y) acc <= y;
+    if (c_mul) acc <= acc_ad;
+    if (c_abs) begin
+      absd <= dabs;
+      absb <= babs_c;
     end
+  end
+
+  always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) sat <= 1'b0;
+    else if ((c_b & ovf) | (c_q & qsat)) sat <= 1'b1;
   end
 
 endmodule

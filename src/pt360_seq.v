@@ -1,5 +1,5 @@
 /*
- * PT-360 sequencer: one 120 Hz step as 44 clocks, gate enables, line clearing
+ * PT-360 sequencer: one 120 Hz step as 74 clocks, gate enables, line clearing
  * Copyright (c) 2026 Anuj Gite
  * SPDX-License-Identifier: MIT
  *
@@ -41,6 +41,11 @@ module pt360_seq (
     output wire       c_sbu,
     output wire       c_rr0,
     output wire       c_rr1,
+    output wire       c_k,
+    output wire       c_k0,
+    output wire       c_kw,
+    output wire [1:0] k_sel,
+    output wire [2:0] k_bit,
     output wire       c_rc,
     output wire [2:0] rc_idx,
     output wire       c_rr3,
@@ -52,44 +57,46 @@ module pt360_seq (
     output wire       c_pt
 );
 
-  localparam [5:0] S_C   = 6'd1,   // comb and high-pass lines shift
-                   S_HS  = 6'd2,   // high-pass running sum
-                   S_Y   = 6'd3,   // acc <- y
-                   S_B   = 6'd4,   // b line shifts
-                   S_ABS = 6'd5,   // |d|, |b|
-                   S_M0  = 6'd6,   // d^2, steps 6..14
-                   S_M8  = 6'd14,
-                   S_Q   = 6'd15,  // q line shifts, m
-                   S_PK  = 6'd16,  // peak finder
-                   S_TH  = 6'd17,  // thresholds
-                   S_DEC = 6'd18,  // decisions
-                   S_UPD = 6'd19,  // levels, candidate, beat
-                   S_SBT = 6'd20,  // search-back test
-                   S_SBU = 6'd21,  // search-back beat
-                   S_RR0 = 6'd22,  // RR inside test
-                   S_RR1 = 6'd23,  // FIFO1, sums
-                   S_RC0 = 6'd24,  // regularity check, 24..31
-                   S_RC7 = 6'd31,
-                   S_RR3 = 6'd32,  // regular or irregular
-                   S_F2  = 6'd33,  // FIFO2
-                   S_DV  = 6'd34,  // divider start
-                   S_D0  = 6'd35,  // divider, 35..42
-                   S_D7  = 6'd42,
-                   S_LRN = 6'd43,  // learning
-                   S_PT  = 6'd44;  // PROBE_T threshold; last clock
+  localparam [6:0] S_C   = 7'd1,   // comb and high-pass lines shift
+                   S_HS  = 7'd2,   // high-pass running sum
+                   S_Y   = 7'd3,   // acc <- y
+                   S_B   = 7'd4,   // b line shifts
+                   S_ABS = 7'd5,   // |d|, |b|
+                   S_M0  = 7'd6,   // d^2, steps 6..14
+                   S_M8  = 7'd14,
+                   S_Q   = 7'd15,  // q line shifts, m
+                   S_PK  = 7'd16,  // peak finder
+                   S_TH  = 7'd17,  // thresholds
+                   S_DEC = 7'd18,  // decisions
+                   S_UPD = 7'd19,  // levels, candidate, beat
+                   S_SBT = 7'd20,  // search-back test
+                   S_SBU = 7'd21,  // search-back beat
+                   S_RR0 = 7'd22,  // limit test of the new RR
+                   S_RR1 = 7'd23,  // FIFO1, sums
+                   S_KA  = 7'd24,  // RR_LOW, RR_HIGH for the regularity check, 24..35
+                   S_RC0 = 7'd36,  // regularity check, 36..43
+                   S_RC7 = 7'd43,
+                   S_RR3 = 7'd44,  // regular or irregular
+                   S_F2  = 7'd45,  // FIFO2
+                   S_KB  = 7'd46,  // RR_LOW, RR_HIGH, RR_MISSED for what follows, 46..63
+                   S_DV  = 7'd64,  // divider start
+                   S_D0  = 7'd65,  // divider, 65..72
+                   S_D7  = 7'd72,
+                   S_LRN = 7'd73,  // learning
+                   S_PT  = 7'd74;  // PROBE_T threshold; last clock
 
-  reg [5:0] st;
+  reg [6:0] st;
   reg       pend;
   reg [4:0] clr_cnt;
 
   wire       clearing = (clr_cnt != 5'd20);
-  wire       go       = (pend | step_req) & ~clearing & (st == 6'd0);
-  wire [5:0] st_n     = (st == 6'd0) ? (go ? S_C : 6'd0) : ((st == S_PT) ? 6'd0 : st + 6'd1);
+  wire       go       = (pend | step_req) & ~clearing & (st == 7'd0);
+  wire [6:0] st_n     = (st == 7'd0) ? (go ? S_C : 7'd0) : ((st == S_PT) ? 7'd0 : st + 7'd1);
   wire       rc_n     = (st_n >= S_RC0) & (st_n <= S_RC7);
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      st      <= 6'd0;
+      st      <= 7'd0;
       pend    <= 1'b0;
       clr_cnt <= 5'd0;
       clr     <= 1'b0;
@@ -115,6 +122,31 @@ module pt360_seq (
     end
   end
 
+  // shift-add groups of six steps: LOW, HIGH (24..35) and LOW, HIGH, MISSED (46..63)
+  reg       kact;
+  reg [1:0] ksel;
+  reg [6:0] kbase;
+  always @(*) begin
+    kact  = 1'b1;
+    ksel  = 2'd0;
+    kbase = S_KA;
+    if (st >= S_KA && st <= S_KA + 7'd5) begin
+      ksel = 2'd0; kbase = S_KA;
+    end else if (st >= S_KA + 7'd6 && st <= S_KA + 7'd11) begin
+      ksel = 2'd1; kbase = S_KA + 7'd6;
+    end else if (st >= S_KB && st <= S_KB + 7'd5) begin
+      ksel = 2'd0; kbase = S_KB;
+    end else if (st >= S_KB + 7'd6 && st <= S_KB + 7'd11) begin
+      ksel = 2'd1; kbase = S_KB + 7'd6;
+    end else if (st >= S_KB + 7'd12 && st <= S_KB + 7'd17) begin
+      ksel = 2'd2; kbase = S_KB + 7'd12;
+    end else begin
+      kact = 1'b0;
+    end
+  end
+  wire [6:0] kn7 = st - kbase;
+  wire [2:0] kn  = kn7[2:0];
+
   assign c_start = (st == S_C);
   assign c_y     = (st == S_Y);
   assign c_b     = (st == S_B);
@@ -131,13 +163,18 @@ module pt360_seq (
   assign c_sbu   = (st == S_SBU);
   assign c_rr0   = (st == S_RR0);
   assign c_rr1   = (st == S_RR1);
+  assign c_k     = kact;
+  assign c_k0    = kact & (kn == 3'd0);
+  assign c_kw    = kact & (kn == 3'd5);
+  assign k_sel   = ksel;
+  assign k_bit   = 3'd5 - kn;
   assign c_rc    = (st >= S_RC0) & (st <= S_RC7);
-  assign rc_idx  = st[2:0];
+  assign rc_idx  = st[2:0] - S_RC0[2:0];
   assign c_rr3   = (st == S_RR3);
   assign c_f2    = (st == S_F2);
   assign c_dv    = (st == S_DV);
   assign c_div   = (st >= S_D0) & (st <= S_D7);
-  assign div_bit = (st == S_D0 + 6'd2);      // low byte of 7200 is 0010_0000
+  assign div_bit = (st == S_D0 + 7'd2);      // low byte of 7200 is 0010_0000
   assign c_lrn   = (st == S_LRN);
   assign c_pt    = (st == S_PT);
 

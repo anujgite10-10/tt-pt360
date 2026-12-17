@@ -58,6 +58,7 @@ jobs:
         if: always()
         shell: bash
         run: |
+          set +e
           {
             echo "chip: $(tail -n 1 chip.log 2>/dev/null || echo 'not run')"
             if [ -f sumstats.txt ]; then cat sumstats.txt; else echo "bxb not run"; tail -n 40 wfdb_build.log 2>/dev/null; fi

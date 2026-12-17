@@ -26,6 +26,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          set +e
           {
             last=$(ls -d runs/wokwi/*/ 2>/dev/null | sort | tail -1)
             echo "--- last step: $last"

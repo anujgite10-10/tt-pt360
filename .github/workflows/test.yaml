@@ -35,6 +35,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
+          set +e
           msg=$(python - << 'PY'
           import xml.etree.ElementTree as ET
           r = ET.parse("test/results.xml").getroot()

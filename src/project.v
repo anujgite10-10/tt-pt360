@@ -38,9 +38,11 @@ module tt_um_anujgite10_10_pt360 (
   // ------------------------------------------------------------------ sequencer
   wire       clr, g_line, g_hs, g_bh, g_qh, g_ms, g_f1, g_f2;
   wire       c_start, c_y, c_b, c_abs, c_mul, c_mul0, c_q, c_pk, c_th, c_dec, c_upd;
-  wire       c_sbt, c_sbu, c_rr0, c_rr1, c_rc, c_rr3, c_f2, c_dv, c_div, div_bit, c_lrn, c_pt;
+  wire       c_sbt, c_sbu, c_rr0, c_rr1, c_k, c_k0, c_kw, c_rc, c_rr3, c_f2, c_dv, c_div;
+  wire       div_bit, c_lrn, c_pt;
   wire [3:0] mul_bit;
-  wire [2:0] rc_idx;
+  wire [2:0] rc_idx, k_bit;
+  wire [1:0] k_sel;
   wire       rr_go, rr_valid, f2_any;
 
   pt360_seq u_seq (
@@ -74,6 +76,11 @@ module tt_um_anujgite10_10_pt360 (
       .c_sbu   (c_sbu),
       .c_rr0   (c_rr0),
       .c_rr1   (c_rr1),
+      .c_k     (c_k),
+      .c_k0    (c_k0),
+      .c_kw    (c_kw),
+      .k_sel   (k_sel),
+      .k_bit   (k_bit),
       .c_rc    (c_rc),
       .rc_idx  (rc_idx),
       .c_rr3   (c_rr3),
@@ -144,7 +151,8 @@ module tt_um_anujgite10_10_pt360 (
   );
 
   // ------------------------------------------------------------------ decisions
-  wire [8:0]  rr, lag, avg2;
+  wire [8:0]  rr, lag;
+  wire [9:0]  missed;
   wire [7:0]  count, hr;
   wire        learning, flag_sb, flag_tw, beat, irreg;
   wire [18:0] thri1;
@@ -155,7 +163,7 @@ module tt_um_anujgite10_10_pt360 (
       .m       (m),
       .absb    (absb),
       .absd    (absd),
-      .avg2    (avg2),
+      .missed  (missed),
       .rr_valid(rr_valid),
       .irreg   (irreg),
       .c_start (c_start),
@@ -186,6 +194,11 @@ module tt_um_anujgite10_10_pt360 (
       .c_start (c_start),
       .c_rr0   (c_rr0),
       .c_rr1   (c_rr1),
+      .c_k     (c_k),
+      .c_k0    (c_k0),
+      .k_sel   (k_sel),
+      .k_bit   (k_bit),
+      .c_kw    (c_kw),
       .c_rc    (c_rc),
       .rc_idx  (rc_idx),
       .c_rr3   (c_rr3),
@@ -195,7 +208,7 @@ module tt_um_anujgite10_10_pt360 (
       .div_bit (div_bit),
       .g_f1    (g_f1),
       .g_f2    (g_f2),
-      .avg2    (avg2),
+      .missed  (missed),
       .rr_valid(rr_valid),
       .irreg   (irreg),
       .hr      (hr),

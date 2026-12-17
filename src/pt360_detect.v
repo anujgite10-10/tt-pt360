@@ -5,8 +5,10 @@
  * SPDX-License-Identifier: MIT
  *
  * Runs one 120 Hz step as a fixed sequence of clocks (c_* from pt360_seq).
- * Level updates use L + ((P - L) >>> 3) = (7L + P) >> 3 (and >>> 2 = (3L + P) >> 2);
- * thresholds use NPK + ((SPK - NPK) >>> 2) = (3 NPK + SPK) >> 2, so each is one adder.
+ * Level updates and thresholds share one adder per signal, in the form (k L + P) >> s:
+ *   SPK, NPK update   L + ((P - L) >>> 3)        = (7 L + P) >> 3
+ *   search-back       SPK + ((CAND - SPK) >>> 2) = (3 SPK + CAND) >> 2
+ *   THR1              NPK + ((SPK - NPK) >>> 2)  = (3 NPK + SPK) >> 2, >> 3 while IRREG
  */
 
 `default_nettype none
@@ -19,7 +21,7 @@ module pt360_detect (
     input  wire [10:0] absb,       // min(|b|, 2047)
     input  wire [11:0] absd,       // |d|
     // RR tracker
-    input  wire [8:0]  avg2,       // RR_AVG2
+    input  wire [9:0]  missed,     // RR_MISSED
     input  wire        rr_valid,
     input  wire        irreg,
     // sequencer
@@ -83,51 +85,66 @@ module pt360_detect (
   // the lobe ends when m falls below half its maximum, or 24 steps after it
   wire       pk_now = ~gt_m & (|lobe_max) & (lt_h | (lobe_age >= 5'd23));
 
-  // ---------------------------------------------------------------- thresholds
-  wire [20:0] ti     = {1'b0, npki, 1'b0} + {2'b0, npki} + {2'b0, spki};
-  wire [12:0] tf     = {1'b0, npkf, 1'b0} + {2'b0, npkf} + {2'b0, spkf};
-  wire [18:0] thri_n = irreg ? {1'b0, ti[20:3]} : ti[20:2];
-  wire [10:0] thrf_n = irreg ? {1'b0, tf[12:3]} : tf[12:2];
-
   // ---------------------------------------------------------------- RR of this peak
-  wire [8:0]  age     = c_sbu ? cand_age : {1'b0, bmax_age};
-  wire [10:0] rr_c    = {1'b0, t_qrs} - {2'b0, age};
-  wire        rr_neg  = rr_c[10];
-  wire        lock    = have_qrs & (rr_neg | (rr_c[9:0] <= LOCKOUT));
-  wire        twin    = have_qrs & (rr_neg | (rr_c[9:0] <= TWAVE));
-  wire [8:0]  rr_sat  = (rr_c[10] | rr_c[9]) ? 9'd511 : rr_c[8:0];
+  wire [8:0]  age    = c_sbu ? cand_age : {1'b0, bmax_age};
+  wire [10:0] rr_c   = {1'b0, t_qrs} - {2'b0, age};
+  wire        rr_neg = rr_c[10];
+  wire        lock   = have_qrs & (rr_neg | (rr_c[9:0] <= LOCKOUT));
+  wire        twin   = have_qrs & (rr_neg | (rr_c[9:0] <= TWAVE));
+  wire [8:0]  rr_sat = (rr_c[10] | rr_c[9]) ? 9'd511 : rr_c[8:0];
 
   // ---------------------------------------------------------------- decisions
-  wire above1 = (lobe_max > thri1) & (bmax > thrf1);
-  wire above2 = (lobe_max > {1'b0, thri1[18:1]}) & (bmax > {1'b0, thrf1[10:1]});
+  wire above1   = (lobe_max > thri1) & (bmax > thrf1);
+  wire above2   = (lobe_max > {1'b0, thri1[18:1]}) & (bmax > {1'b0, thrf1[10:1]});
   wire slope_lo = dmax < {1'b0, last_slope[11:1]};
-  wire tw     = above1 & twin & slope_lo;
-  wire valid  = peak_r & ~learning & ~lock;
-  wire qrs    = valid & above1 & ~tw;
-  wire noise  = valid & ~(above1 & ~tw);
-  wire cand   = noise & above2 & ~twin & (~cand_valid | (lobe_max > cand_pi));
+  wire tw       = above1 & twin & slope_lo;
+  wire valid    = peak_r & ~learning & ~lock;
+  wire qrs      = valid & above1 & ~tw;
+  wire noise    = valid & ~(above1 & ~tw);
+  wire cand     = noise & above2 & ~twin & (~cand_valid | (lobe_max > cand_pi));
 
   // ---------------------------------------------------------------- level unit
-  wire        lv_sb = c_sbu;                  // search-back: (3L + P) >> 2, P = candidate
-  wire        lv_n  = c_upd & is_noise;       // noise peak: NPK
-  wire [18:0] li    = lv_n ? npki : spki;
-  wire [18:0] pi    = lv_sb ? cand_pi : lobe_max;
-  wire [10:0] lf    = lv_n ? npkf : spkf;
-  wire [10:0] pf    = lv_sb ? cand_pf : bmax;
-  wire [21:0] si7   = {li, 3'b0} - {3'b0, li} + {3'b0, pi};
-  wire [20:0] si3   = {1'b0, li, 1'b0} + {2'b0, li} + {2'b0, pi};
-  wire [18:0] ni    = lv_sb ? si3[20:2] : si7[21:3];
-  wire [13:0] sf7   = {lf, 3'b0} - {3'b0, lf} + {3'b0, pf};
-  wire [12:0] sf3   = {1'b0, lf, 1'b0} + {2'b0, lf} + {2'b0, pf};
-  wire [10:0] nf    = lv_sb ? sf3[12:2] : sf7[13:3];
+  wire        md_th = c_th | c_pt;            // THR1: L = NPK, P = SPK, k = 3
+  wire        md_n  = c_upd & is_noise;       // noise peak: L = NPK, P = peak, k = 7
+  wire        md_sb = c_sbu;                  // search-back: L = SPK, P = candidate, k = 3
+  wire        k7    = ~(md_th | md_sb);
+  wire        sh3   = md_th ? irreg : ~md_sb;
+  wire [18:0] li    = (md_th | md_n) ? npki : spki;
+  wire [18:0] pi    = md_th ? spki : (md_sb ? cand_pi : lobe_max);
+  wire [10:0] lf    = (md_th | md_n) ? npkf : spkf;
+  wire [10:0] pf    = md_th ? spkf : (md_sb ? cand_pf : bmax);
+  // k L = 8L - L or 2L + L; -L as ~L + 1
+  wire [21:0] si    = (k7 ? {li, 3'b0} : {2'b0, li, 1'b0}) + (k7 ? ~{3'b0, li} : {3'b0, li})
+                    + {3'b0, pi} + {21'd0, k7};
+  wire [13:0] sf    = (k7 ? {lf, 3'b0} : {2'b0, lf, 1'b0}) + (k7 ? ~{3'b0, lf} : {3'b0, lf})
+                    + {3'b0, pf} + {13'd0, k7};
+  wire [18:0] ni    = sh3 ? si[21:3] : si[20:2];
+  wire [10:0] nf    = sh3 ? sf[13:3] : sf[12:2];
 
   // ---------------------------------------------------------------- search-back test
-  // t_qrs > RR_MISSED = (53 RR_AVG2) >> 5  <=>  32 t_qrs - 53 RR_AVG2 - 1 >= 0
-  wire [16:0] mt   = {2'b0, t_qrs, 5'b0} - {3'b0, avg2, 5'b0} - {4'b0, avg2, 4'b0}
-                   - {6'b0, avg2, 2'b0} - {8'b0, avg2} - 17'd1;
-  wire        miss = ~mt[16];
+  wire miss = t_qrs > missed;
 
   wire qrs_now = (c_upd & is_qrs) | (c_sbu & sb_go);
+
+  // registers that are always written before they are read: no reset
+  always @(posedge clk) begin
+    if (c_th | c_pt) thrf1 <= nf;
+    if (c_dec) begin
+      is_qrs   <= qrs;
+      is_noise <= noise;
+      is_tw    <= valid & tw;
+      is_cand  <= cand;
+      learn_i  <= peak_r & learning & (lobe_max > spki);
+      learn_f  <= peak_r & learning & (bmax > spkf);
+    end
+    if (c_upd & is_qrs) last_slope <= dmax;
+    if (c_upd & is_cand) begin
+      cand_pi <= lobe_max;
+      cand_pf <= bmax;
+    end
+    if (c_upd & is_cand) cand_age <= {1'b0, bmax_age};
+    else if (c_pk & cand_valid & ~&cand_age) cand_age <= cand_age + 9'd1;
+  end
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -142,23 +159,12 @@ module pt360_detect (
       spkf       <= 11'd0;
       npkf       <= 11'd0;
       thri1      <= 19'd0;
-      thrf1      <= 11'd0;
-      last_slope <= 12'd0;
       cand_valid <= 1'b0;
-      cand_pi    <= 19'd0;
-      cand_pf    <= 11'd0;
-      cand_age   <= 9'd0;
       t_qrs      <= 10'd1023;
       have_qrs   <= 1'b0;
       learn      <= 8'd0;
       learning   <= 1'b1;
       beat_timer <= 4'd0;
-      is_qrs     <= 1'b0;
-      is_noise   <= 1'b0;
-      is_tw      <= 1'b0;
-      is_cand    <= 1'b0;
-      learn_i    <= 1'b0;
-      learn_f    <= 1'b0;
       sb_go      <= 1'b0;
       beat_now   <= 1'b0;
       rr         <= 9'd0;
@@ -177,7 +183,6 @@ module pt360_detect (
       if (c_pk) begin
         if (|beat_timer) beat_timer <= beat_timer - 4'd1;
         if (~&t_qrs) t_qrs <= t_qrs + 10'd1;
-        if (cand_valid & ~&cand_age) cand_age <= cand_age + 9'd1;
         lobe_max <= gt_m ? m : lobe_max;
         lobe_age <= gt_m ? 5'd0 : la_inc;
         bmax     <= gt_b ? absb : bmax;
@@ -186,25 +191,12 @@ module pt360_detect (
         peak_r   <= pk_now;
       end
 
-      if (c_th | c_pt) begin
-        thri1 <= thri_n;
-        thrf1 <= thrf_n;
-      end
-
-      if (c_dec) begin
-        is_qrs   <= qrs;
-        is_noise <= noise;
-        is_tw    <= valid & tw;
-        is_cand  <= cand;
-        learn_i  <= peak_r & learning & (lobe_max > spki);
-        learn_f  <= peak_r & learning & (bmax > spkf);
-      end
+      if (c_th | c_pt) thri1 <= ni;
 
       if (c_upd) begin
         if (is_qrs) begin
-          spki       <= ni;
-          spkf       <= nf;
-          last_slope <= dmax;
+          spki <= ni;
+          spkf <= nf;
         end
         if (is_noise) begin
           npki <= ni;
@@ -213,12 +205,7 @@ module pt360_detect (
         if (learn_i) spki <= lobe_max;
         if (learn_f) spkf <= bmax;
         if (is_tw) flag_tw <= 1'b1;
-        if (is_cand) begin
-          cand_valid <= 1'b1;
-          cand_pi    <= lobe_max;
-          cand_pf    <= bmax;
-          cand_age   <= {1'b0, bmax_age};
-        end
+        if (is_cand) cand_valid <= 1'b1;
         if (peak_r) begin          // the lobe is used up
           lobe_max <= 19'd0;
           lobe_age <= 5'd0;
