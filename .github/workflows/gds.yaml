@@ -21,36 +21,6 @@ jobs:
           pdk: sky130A
 
       # Keep the README's chip picture in step with the latest layout
-      # On failure, the end of the flow log and of the last step's logs, as an annotation
-      - name: Flow log on failure
-        if: failure()
-        shell: bash
-        run: |
-          set +e
-          {
-            last=$(ls -d runs/wokwi/*/ 2>/dev/null | sort | tail -1)
-            echo "--- last step: $last"
-            for f in "$last"*.log; do [ -f "$f" ] && grep -E "ERROR|Error|GPL-|density|Utilization|utilization" "$f" | tail -n 12; done
-            echo "--- area"
-            grep -rhE "Chip area|Design area|utilization" runs/wokwi/*-yosys-synthesis/reports/stat.rpt runs/wokwi/*-openroad-floorplan/*.log 2>/dev/null | tail -n 8
-            grep -hE "Number of cells|Chip area" runs/wokwi/*-yosys-synthesis/*.log 2>/dev/null | tail -n 4
-            echo "--- global placement"
-            grep -hiE "utilization|target density|overflow" runs/wokwi/*-openroad-globalplacement/*.log 2>/dev/null | tail -n 5
-            echo "--- global routing"
-            grep -hiE "overflow|congestion|GRT-0(096|097|103|115|116)" runs/wokwi/*-openroad-globalrouting/*.log 2>/dev/null | tail -n 10
-            echo "--- detailed routing, last violation table"
-            f=$(ls runs/wokwi/*-openroad-detailedrouting/*.log 2>/dev/null | head -1)
-            if [ -n "$f" ]; then
-              n=$(grep -n "Number of violations" "$f" | tail -1 | cut -d: -f1)
-              [ -n "$n" ] && sed -n "${n},$((n+16))p" "$f"
-            fi
-            echo "--- tt_tool"
-            python ./tt/tt_tool.py --create-user-config 2>&1 | tail -6 || true
-          } > flowfail.txt 2>&1
-          msg=$(cat flowfail.txt)
-          msg="${msg//'%'/'%25'}"; msg="${msg//$'\r'/'%0D'}"; msg="${msg//$'\n'/'%0A'}"
-          echo "::error title=flow log::$msg"
-
       - name: Save chip render to docs/images
         if: github.ref == 'refs/heads/main'
         shell: bash
@@ -65,69 +35,6 @@ jobs:
           git commit -m "Update chip render [skip ci]"
           git pull --rebase origin main
           git push origin HEAD:main
-
-      # The routed design behind the README's figures: final DEF, netlist, SPEF, SDC, metrics and
-      # the post-route timing and power reports, on their own branch so main stays small
-      # (layout-data for main, layout-data-<branch> for any other branch)
-      - name: Publish layout data
-        if: always()
-        shell: bash
-        run: |
-          set +e
-          BRANCH=layout-data
-          [ "$GITHUB_REF_NAME" = "main" ] || BRANCH="layout-data-${GITHUB_REF_NAME//\//-}"
-          OUT=$(mktemp -d)
-          F=runs/wokwi/final
-          cp $F/def/*.def "$OUT/" 2>/dev/null || true
-          cp $F/nl/*.nl.v "$OUT/" 2>/dev/null || true
-          cp $F/pnl/*.pnl.v "$OUT/" 2>/dev/null || true
-          mkdir -p "$OUT/spef" "$OUT/sdc"
-          cp -r $F/spef/* "$OUT/spef/" 2>/dev/null || true
-          cp $F/sdc/*.sdc "$OUT/sdc/" 2>/dev/null || true
-          find "$OUT" -name '*.def' -o -name '*.v' -o -name '*.spef' | xargs -r gzip -9
-          cp $F/metrics.csv $F/metrics.json "$OUT/" 2>/dev/null || true
-          mkdir -p "$OUT/synth"
-          cp runs/wokwi/*-yosys-synthesis/reports/* "$OUT/synth/" 2>/dev/null || true
-          cp runs/wokwi/*-yosys-synthesis/*.nl.v "$OUT/synth/" 2>/dev/null && gzip -9 "$OUT"/synth/*.nl.v
-          cp runs/wokwi/resolved.json "$OUT/synth/" 2>/dev/null || true
-          for f in $(find "${PDK_ROOT:-/nonexistent}" "$HOME" -path '*sky130_fd_sc_hd*' -name '*.cells' 2>/dev/null | head -8); do
-            cp "$f" "$OUT/synth/$(basename "$(dirname "$f")")_$(basename "$f")"
-          done
-          for d in runs/wokwi/*-openroad-stapostpnr; do
-            [ -d "$d" ] || continue
-            mkdir -p "$OUT/sta"
-            cp "$d/summary.rpt" "$OUT/sta/" 2>/dev/null || true
-            for c in "$d"/*/; do
-              cn=$(basename "$c")
-              [ -f "$c/power.rpt" ] && cp "$c/power.rpt" "$OUT/sta/power_$cn.rpt"
-              case "$cn" in
-                nom_tt_025C_1v80|nom_ss_100C_1v60|max_ss_100C_1v60)
-                  mkdir -p "$OUT/sta/$cn"
-                  cp "$c"*.rpt "$OUT/sta/$cn/" 2>/dev/null || true
-                  gzip -9 "$OUT/sta/$cn"/*.rpt 2>/dev/null || true ;;
-              esac
-            done
-          done
-          # Placement and routing diagnostics, kept also when the flow stops at routing
-          for d in runs/wokwi/*-openroad-globalplacement runs/wokwi/*-openroad-detailedplacement \
-                   runs/wokwi/*-openroad-globalrouting runs/wokwi/*-openroad-detailedrouting runs/wokwi/*-checker-trdrc; do
-            [ -d "$d" ] || continue
-            n=$(basename "$d")
-            mkdir -p "$OUT/route/$n"
-            find "$d" -maxdepth 2 -type f \( -name '*.rpt' -o -name '*.drc' -o -name '*.xml' -o -name '*.json' -o -name '*.csv' \) \
-              -size -40M -exec cp {} "$OUT/route/$n/" \;
-            for lg in "$d"/*.log; do [ -f "$lg" ] && tail -n 600 "$lg" > "$OUT/route/$n/$(basename "$lg").tail"; done
-            case "$n" in *detailedrouting|*detailedplacement) cp "$d"/*.def "$OUT/route/$n/" 2>/dev/null ;; esac
-          done
-          find "$OUT/route" -type f \( -name '*.def' -o -size +1M \) -exec gzip -9 {} \; 2>/dev/null
-          [ -f gds_render.png ] && cp gds_render.png "$OUT/"
-          cd "$OUT"
-          git init -q -b layout-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Layout data for ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH"
 
   precheck:
     needs: gds

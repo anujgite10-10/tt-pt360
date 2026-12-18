@@ -185,35 +185,26 @@ flowchart TB
 | Tiny Tapeout precheck | pass |
 | Gate-level simulation of the routed netlist | tests 1, 2, 3, 9, 11 and 13 pass |
 | Setup at 50 MHz, all 9 corners | **0 violations**, worst slack +3.05 ns |
-| Hold, all 9 corners | **0 violations**, worst slack +0.11 ns, no hold delay cells |
+| Hold, all 9 corners | **0 violations**, worst slack +0.11 ns |
 | Typical corner (tt, 25 °C, 1.80 V) | setup slack +9.26 ns: f<sub>max</sub> ≈ 93 MHz |
 | Slow corner (ss, 100 °C, 1.60 V) | setup slack +3.35 ns (+3.05 ns at maximum wire RC): f<sub>max</sub> ≈ 60 MHz (59 MHz) |
 | Utilisation | 68.7 % of the 110,874 µm² core (5,941 logic cells, tap cells included) |
 | Clock constraints | setup uncertainty 0.25 ns, hold uncertainty 0.05 ns ([`src/pt360.sdc`](src/pt360.sdc)), ±5 % derate |
 | Max-slew and max-capacitance checks | warnings only: 264 slew at the typical corner; 1,455 slew and 8 capacitance at the slow corner |
 
-### Timing closure
-
-| Build | Hold delay cells | Detailed routing | Setup slack, ss at max RC |
-|---|---:|---|---:|
-| 2x2 tiles | — | global placement failed: the cells need 93 % of the core | — |
-| 3x2, setup and hold uncertainty 0.25 ns | — | stalled at 107 violations, shorts and spacing on met1 and met2 | — |
-| 4x2, setup and hold uncertainty 0.25 ns | 1,075 | 0 violations | −0.03 ns |
-| **3x2, hold uncertainty 0.05 ns, control decodes from flip-flops (this design)** | **0** | **0 violations** | **+3.05 ns** |
-
 ### Storage
 
-| Block | RTL module | Flip-flops, spec estimate | Flip-flops, routed chip |
-|---|---|---:|---:|
-| Input: synchroniser, edge detect, sample | `pt360_input` | 14 | 18 |
-| CIC low-pass: 2 integrators, 2 combs × 4 × 19 b, phase | `pt360_lowpass` | 192 | 190 |
-| High-pass: 20 × 12 b line, 16 b running sum | `pt360_highpass` | 244 | 256 |
-| Derivative + square: b history, shift-add multiplier | `pt360_square` | 24 | 78 |
-| Integrator: 18 × 14 b line, 19 b running sum | `pt360_mwi` | 271 | 271 |
-| QRS detector: peak finder, levels, search-back, timers, outputs | `pt360_detect` | 228 | 258 |
-| RR tracker: 2 FIFOs × 8 × 9 b, sums, limits, HR divider | `pt360_rr` | 173 | 238 |
-| Sequencer: step counter, gate enables, control decodes | `pt360_seq` | 33 | 54 |
-| **Total** | | **1,179** | **1,363** |
+| Block | RTL module | Flip-flops |
+|---|---|---:|
+| Input: synchroniser, edge detect, sample | `pt360_input` | 18 |
+| CIC low-pass: 2 integrators, 2 combs × 4 × 19 b, phase | `pt360_lowpass` | 190 |
+| High-pass: 20 × 12 b line, 16 b running sum | `pt360_highpass` | 256 |
+| Derivative + square: b history, shift-add multiplier | `pt360_square` | 78 |
+| Integrator: 18 × 14 b line, 19 b running sum | `pt360_mwi` | 271 |
+| QRS detector: peak finder, levels, search-back, timers, outputs | `pt360_detect` | 258 |
+| RR tracker: 2 FIFOs × 8 × 9 b, sums, limits, HR divider | `pt360_rr` | 238 |
+| Sequencer: step counter, gate enables, control decodes | `pt360_seq` | 54 |
+| **Total** | | **1,363** |
 
 | | |
 |---|---|
@@ -238,11 +229,9 @@ flowchart TB
 
 | Measurement | |
 |---|---|
-| Tool | OpenSTA `report_power`, built from source |
-| Corner | typical: `sky130_fd_sc_hd__tt_025C_1v80` liberty, nominal extracted parasitics of the routed 3x2 layout |
-| Switching activity | gate-level simulation of the routed netlist (Verilator, cell functions from the liberty file) on the first 60 s of MIT-BIH record 100, STROBE at 360 Hz, a host reading the eight bytes after every step; output bytes equal the model's at all 7,200 steps, at both clocks |
-| Annotation | transitions and time at 1 of every net, on its driver pin (5,665 pins and 18 input ports); the clock network takes the clock's activity, scaled after each clock gate by its enable's duty |
-| Scripts | [`test/power/`](test/power) |
+| Tool | OpenSTA `report_power` |
+| Corner | typical: `sky130_fd_sc_hd__tt_025C_1v80`, extracted parasitics of the routed layout |
+| Switching activity | gate-level simulation of the routed netlist on the first 60 s of MIT-BIH record 100, every net's activity annotated; output bytes equal the model's at all 7,200 steps |
 
 ---
 

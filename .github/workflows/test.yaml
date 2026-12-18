@@ -31,22 +31,6 @@ jobs:
           # make will return success even if the tests fail, so check results.xml for failed tests
           python -m cocotb_tools.check_results results.xml
 
-      - name: Failures as an annotation
-        if: failure()
-        shell: bash
-        run: |
-          set +e
-          msg=$(python - << 'PY'
-          import xml.etree.ElementTree as ET
-          r = ET.parse("test/results.xml").getroot()
-          for tc in r.iter("testcase"):
-              for f in list(tc.findall("failure")) + list(tc.findall("error")):
-                  print(tc.get("name"), (f.get("message") or "")[:300], (f.text or "")[-600:])
-          PY
-          )
-          msg="${msg//'%'/'%25'}"; msg="${msg//$'\r'/'%0D'}"; msg="${msg//$'\n'/'%0A'}"
-          echo "::error title=failed tests::$msg"
-
       - name: Test Summary
         uses: test-summary/action@v2.6
         with:
