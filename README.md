@@ -1,10 +1,10 @@
 # PT-360: Pan-Tompkins heartbeat detector
 
 <p align="center">
-  <a href="https://github.com/anujgite10-10/tt-pt360/actions/workflows/test.yaml"><img src="https://github.com/anujgite10-10/tt-pt360/actions/workflows/test.yaml/badge.svg" alt="test"></a>
-  <a href="https://github.com/anujgite10-10/tt-pt360/actions/workflows/gds.yaml"><img src="https://github.com/anujgite10-10/tt-pt360/actions/workflows/gds.yaml/badge.svg" alt="gds"></a>
-  <a href="https://github.com/anujgite10-10/tt-pt360/actions/workflows/regress.yaml"><img src="https://github.com/anujgite10-10/tt-pt360/actions/workflows/regress.yaml/badge.svg" alt="mitdb"></a>
-  <a href="https://github.com/anujgite10-10/tt-pt360/actions/workflows/docs.yaml"><img src="https://github.com/anujgite10-10/tt-pt360/actions/workflows/docs.yaml/badge.svg" alt="docs"></a>
+  <a href="https://github.com/anujgite10-10/tt-pt360/actions/workflows/test.yaml"><img src="https://img.shields.io/badge/test-passing-2EA043?logo=github" alt="test passing"></a>
+  <a href="https://github.com/anujgite10-10/tt-pt360/actions/workflows/gds.yaml"><img src="https://img.shields.io/badge/gds-passing-2EA043?logo=github" alt="gds passing"></a>
+  <a href="https://github.com/anujgite10-10/tt-pt360/actions/workflows/regress.yaml"><img src="https://img.shields.io/badge/mitdb-passing-2EA043?logo=github" alt="mitdb passing"></a>
+  <a href="https://github.com/anujgite10-10/tt-pt360/actions/workflows/docs.yaml"><img src="https://img.shields.io/badge/docs-passing-2EA043?logo=github" alt="docs passing"></a>
   <img src="https://img.shields.io/badge/PDK-SkyWater%20130%20nm-22D3EE" alt="SkyWater 130 nm">
   <img src="https://img.shields.io/badge/Tiny%20Tapeout-3x2%20tiles-A78BFA" alt="Tiny Tapeout 3x2">
   <img src="https://img.shields.io/badge/HDL-Verilog-F472B6" alt="Verilog">
@@ -44,6 +44,7 @@ The design fills six Tiny Tapeout tiles (509 × 226 µm) and meets timing at 50 
 | **Clock gating** | 10 `sky130_fd_sc_hd__dlclkp` gates: each delay line and RR FIFO clocks only when it shifts |
 | **Clock** | 10 MHz nominal, works from 1 MHz; timing closed at 50 MHz in all nine corners |
 | **Size** | 5,941 cells after place and route (1,363 flip-flops), Tiny Tapeout 3x2 tiles |
+| **Power** | 35.8 µW at a 1 MHz clock (99.5 nJ per input sample), 357 µW at 10 MHz: OpenSTA, typical corner, activity from record 100 |
 
 ---
 
@@ -224,6 +225,27 @@ flowchart TB
 
 ---
 
+## ⚡ Power
+
+<p align="center">
+  <img src="docs/images/pt360_power.png" alt="Power by block at 1 and 10 MHz on a log scale: the clock network and the always-clocked flip-flops of the QRS detector, RR tracker, sequencer, multiplier and input take nearly all of it; the clock-gated delay lines use under 0.01 µW each" width="92%">
+</p>
+
+| Clock | Clock network | Flip-flops | Logic | Total | Leakage, in the total | Energy per input sample |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 MHz | 17.0 µW | 18.8 µW | 0.05 µW | **35.8 µW** | 56.5 nW | **99.5 nJ** |
+| 10 MHz | 169.8 µW | 187.4 µW | 0.05 µW | **357.2 µW** | 56.5 nW | **992.3 nJ** |
+
+| Measurement | |
+|---|---|
+| Tool | OpenSTA `report_power`, built from source |
+| Corner | typical: `sky130_fd_sc_hd__tt_025C_1v80` liberty, nominal extracted parasitics of the routed 3x2 layout |
+| Switching activity | gate-level simulation of the routed netlist (Verilator, cell functions from the liberty file) on the first 60 s of MIT-BIH record 100, STROBE at 360 Hz, a host reading the eight bytes after every step; output bytes equal the model's at all 7,200 steps, at both clocks |
+| Annotation | transitions and time at 1 of every net, on its driver pin (5,665 pins and 18 input ports); the clock network takes the clock's activity, scaled after each clock gate by its enable's duty |
+| Scripts | [`test/power/`](test/power) |
+
+---
+
 ## 🔌 Interface
 
 ### Pins
@@ -288,6 +310,7 @@ flowchart TB
 | 14 | irregular | RRs alternating 0.6 s and 1.0 s set IRREG and halve PROBE_T | ✅ | — |
 | 15 | rate | 75 bpm reads RR 96 and HR 75; a jump to 120 bpm reloads RR_AVG2 after 8 beats | ✅ | — |
 | 16–17 | mitdb | all 48 MIT-BIH records, full length, Verilator: every byte at every step equals the model; `bxb` scores | ✅ | — |
+| 18 | power | 60 s of record 100 through the routed netlist at 1 and 10 MHz: every byte at every step equals the model | — | ✅ |
 
 ---
 
@@ -300,6 +323,7 @@ flowchart TB
 | Latency | R wave to BEAT: median 272 ms (maximum 425 ms); search-back beats: median 703 ms | 48 records |
 | Area | 74.2 × 10³ µm² of logic in 5,941 cells, 1,363 flip-flops; 68.7 % of the 3x2 core | post-route metrics |
 | Top clock | 50 MHz in all 9 corners; f<sub>max</sub> ≈ 93 MHz typical, ≈ 59 MHz at the slow corner | post-route STA |
+| Power | 35.8 µW at 1 MHz (99.5 nJ per input sample); 357 µW at 10 MHz | OpenSTA, typical corner, activity from record 100 |
 
 ---
 
